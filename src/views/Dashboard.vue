@@ -1,0 +1,264 @@
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import {
+  Inbox,
+  Users,
+  CheckCircle2,
+  TrendingUp,
+  ArrowUpRight,
+  ArrowDownRight
+} from 'lucide-vue-next'
+
+import Sidebar from '../components/Sidebar.vue'
+import StatCard from '../components/StatCard.vue'
+import RequestsTable from '../components/RequestsTable.vue'
+import NewRequestModal from '../components/NewRequestModal.vue'
+import ToastNotification from '../components/ToastNotification.vue'
+import { useAuth } from '../composables/useAuth'
+import { useRequests } from '../composables/useRequests'
+import { useRequestStats, formatPercent } from '../composables/useRequestStats'
+import type { NewRequestInput, RequestStatus } from '../types/request'
+
+const { user, signOut } = useAuth()
+const { requests, loading, loaded, loadError, load, addRequest, updateStatus } = useRequests()
+const { total, pending, contacted, closed, conversionRate, createdToday, weekly, share } =
+  useRequestStats(requests)
+
+// --- Estadísticas (derivadas de la lista de solicitudes) ---
+// Mientras no haya datos cargados correctamente no se muestran cifras (evita ceros engañosos)
+const ready = loaded
+const dash = '—'
+const num = (value: number) => (ready.value ? String(value) : dash)
+const pct = (value: number) => (ready.value ? `${formatPercent(value)}%` : '')
+
+const stats = computed(() => [
+  {
+    title: 'Solicitudes totales',
+    value: num(total.value),
+    change: !ready.value ? '' : createdToday.value > 0 ? `+${createdToday.value} hoy` : 'Sin nuevas hoy',
+    description: ready.value ? 'recibidas en total' : loading.value ? 'cargando…' : 'sin datos',
+    icon: Inbox,
+    positive: createdToday.value > 0
+  },
+  {
+    title: 'Pendientes',
+    value: num(pending.value),
+    change: pct(share(pending.value)),
+    description: ready.value ? 'del total · requieren atención' : '',
+    icon: Users,
+    positive: false
+  },
+  {
+    title: 'Contactadas',
+    value: num(contacted.value),
+    change: pct(share(contacted.value)),
+    description: ready.value ? 'del total' : '',
+    icon: TrendingUp,
+    positive: true
+  },
+  {
+    title: 'Solicitudes cerradas',
+    value: num(closed.value),
+    change: pct(share(closed.value)),
+    description: ready.value ? 'del total' : '',
+    icon: CheckCircle2,
+    positive: true
+  }
+])
+
+// --- Gráfico semanal ---
+const chartMax = computed(() => Math.max(4, Math.ceil(Math.max(...weekly.value.counts) / 4) * 4))
+const chartLabels = computed(() => [1, 0.75, 0.5, 0.25, 0].map((f) => Math.round(chartMax.value * f)))
+
+const chartPoints = computed(() =>
+  weekly.value.counts.map((count, i) => `${i * 100} ${190 - (count / chartMax.value) * 190}`)
+)
+const linePath = computed(() => 'M' + chartPoints.value.join(' L'))
+const areaPath = computed(() => `${linePath.value} L600 190 L0 190 Z`)
+
+const trendPositive = computed(() => (weekly.value.trend ?? 0) >= 0)
+const trendText = computed(() =>
+  weekly.value.trend === null ? '' : `${formatPercent(Math.abs(weekly.value.trend))}%`
+)
+
+// --- Modal y confirmación ---
+const showModal = ref(false)
+const saving = ref(false)
+const submitError = ref('')
+const toast = ref<{ id: number; title: string; message: string; variant: 'success' | 'error' } | null>(null)
+const highlightId = ref<string | null>(null)
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
+
+function openModal() {
+  submitError.value = ''
+  showModal.value = true
+}
+
+async function handleSubmit(input: NewRequestInput) {
+  if (saving.value) return
+  saving.value = true
+  submitError.value = ''
+
+  try {
+    const created = await addRequest(input)
+    showModal.value = false
+
+    toast.value = {
+      id: Date.now(),
+      title: 'Solicitud guardada correctamente',
+      message: `${created.name} · ${created.service}`,
+      variant: 'success'
+    }
+    highlightId.value = created.id
+    clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => (highlightId.value = null), 3500)
+  } catch (error) {
+    // El modal sigue abierto con lo escrito para poder reintentar
+    submitError.value = error instanceof Error ? error.message : 'No se pudo guardar la solicitud.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function handleStatusChange(id: string, status: RequestStatus) {
+  const result = await updateStatus(id, status)
+  if (!result.ok) {
+    toast.value = {
+      id: Date.now(),
+      title: 'No se pudo cambiar el estado',
+      message: result.message,
+      variant: 'error'
+    }
+  }
+}
+
+onBeforeUnmount(() => clearTimeout(highlightTimer))
+</script>
+
+<template>
+  <div class="app-layout">
+    <Sidebar :pending-count="pending" :user-email="user?.email" @logout="signOut" />
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <span class="breadcrumb">Principal / Dashboard</span>
+          <h1>Dashboard</h1>
+          <p>Bienvenido de nuevo. Aquí tienes el resumen de tu negocio.</p>
+        </div>
+
+        <button type="button" class="primary-button" @click="openModal">
+          <span>+ Nueva solicitud</span>
+        </button>
+      </header>
+
+      <section class="stats-grid">
+        <StatCard
+          v-for="stat in stats"
+          :key="stat.title"
+          v-bind="stat"
+        />
+      </section>
+
+      <section class="middle-grid">
+        <article class="chart-card">
+          <div class="section-heading">
+            <div>
+              <h2>Actividad de solicitudes</h2>
+              <p>Solicitudes recibidas durante la semana</p>
+            </div>
+            <button class="filter-button">Esta semana⌄</button>
+          </div>
+
+          <div class="chart-summary">
+            <strong>{{ weekly.total }}</strong>
+            <span v-if="weekly.trend !== null" :class="trendPositive ? 'positive' : 'negative'">
+              <component :is="trendPositive ? ArrowUpRight : ArrowDownRight" :size="15" />
+              {{ trendText }}
+            </span>
+            <span v-else class="neutral">esta semana</span>
+          </div>
+
+          <div class="chart">
+            <div class="chart-labels">
+              <span v-for="label in chartLabels" :key="label">{{ label }}</span>
+            </div>
+
+            <svg viewBox="0 0 600 190" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stop-color="#5685f5" stop-opacity=".25" />
+                  <stop offset="100%" stop-color="#5685f5" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+
+              <path :d="areaPath" fill="url(#chartFill)" />
+
+              <path :d="linePath"
+                fill="none" stroke="#5685f5" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="chart-days">
+            <span>Lun</span><span>Mar</span><span>Mié</span>
+            <span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+          </div>
+        </article>
+
+        <article class="conversion-card">
+          <h2>Resumen de conversión</h2>
+          <p>Estado de las solicitudes</p>
+
+          <div class="conversion-number">{{ ready ? formatPercent(conversionRate) + '%' : dash }}</div>
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: (ready ? conversionRate : 0) + '%' }"></div>
+          </div>
+          <small>{{ ready ? `${closed} de ${total} solicitudes cerradas` : 'Sin datos todavía' }}</small>
+
+          <div class="conversion-detail">
+            <span><i class="dot blue"></i> Cerradas</span>
+            <strong>{{ ready ? closed : dash }}</strong>
+          </div>
+          <div class="conversion-detail">
+            <span><i class="dot orange"></i> Pendientes</span>
+            <strong>{{ ready ? pending : dash }}</strong>
+          </div>
+          <div class="conversion-detail">
+            <span><i class="dot gray"></i> Contactadas</span>
+            <strong>{{ ready ? contacted : dash }}</strong>
+          </div>
+        </article>
+      </section>
+
+      <RequestsTable
+        :requests="requests"
+        :highlight-id="highlightId"
+        :loading="loading"
+        :error="loadError"
+        @change-status="handleStatusChange"
+        @retry="load"
+      />
+    </main>
+
+    <NewRequestModal
+      v-if="showModal"
+      :saving="saving"
+      :submit-error="submitError"
+      @close="showModal = false"
+      @submit="handleSubmit"
+    />
+
+    <Transition name="toast">
+      <ToastNotification
+        v-if="toast"
+        :key="toast.id"
+        :title="toast.title"
+        :variant="toast.variant"
+        :message="toast.message"
+        @close="toast = null"
+      />
+    </Transition>
+  </div>
+</template>
