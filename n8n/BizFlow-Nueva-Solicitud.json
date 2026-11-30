@@ -1,0 +1,121 @@
+{
+  "name": "BizFlow-Nueva-Solicitud.",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1a32174e-d450-42aa-8875-eb50e0fd88eb",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    first_name,\n    last_name,\n    email,\n    phone,\n    service,\n    message,\n    status,\n    created_at\nFROM public.requests\nWHERE notified_at IS NULL\nORDER BY created_at ASC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4a1dcfaa-3580-4e81-80d6-e53f6e03b676",
+      "name": "Execute a SQL query"
+    },
+    {
+      "parameters": {
+        "sendTo": "TU_CORREO_DE_ADMINISTRADOR",
+        "subject": "=Nueva solicitud recibida – {{ $json.first_name }} {{ $json.last_name }}",
+        "message": "=\n<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background: #ffffff; padding: 24px;\">\n\n  <div style=\"background: #171923; padding: 22px; border-radius: 10px 10px 0 0;\">\n    <h1 style=\"color: #ffffff; margin: 0; font-size: 24px;\">BizFlow</h1>\n    <p style=\"color: #a0aec0; margin: 8px 0 0;\">Nueva solicitud recibida</p>\n  </div>\n\n  <div style=\"padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;\">\n\n    <h2 style=\"font-size: 20px;\">¡Hola!</h2>\n    <p>BizFlow ha recibido una nueva solicitud de contacto.</p>\n\n    <h3 style=\"color: #2563eb; font-size: 15px;\">DATOS DEL CLIENTE</h3>\n\n    <p><strong>Nombre:</strong> {{ $json.first_name }} {{ $json.last_name }}</p>\n    <p><strong>Correo electrónico:</strong> {{ $json.email }}</p>\n    <p><strong>Teléfono:</strong> {{ $json.phone || 'No indicado' }}</p>\n    <p><strong>Servicio solicitado:</strong> {{ $json.service }}</p>\n\n    <h3 style=\"color: #2563eb; font-size: 15px;\">MENSAJE DEL CLIENTE</h3>\n\n    <div style=\"background: #f3f4f6; padding: 15px; border-radius: 8px;\">\n      {{ $json.message || 'El cliente no ha añadido ningún mensaje.' }}\n    </div>\n\n    <h3 style=\"color: #2563eb; font-size: 15px;\">INFORMACIÓN DE LA SOLICITUD</h3>\n\n    <p><strong>Estado:</strong> {{ $json.status }}</p>\n    <p><strong>Fecha:</strong> {{ $json.created_at }}</p>\n    <p><strong>ID:</strong> {{ $json.id }}</p>\n\n    <p style=\"margin-top: 25px;\">\n      Puedes acceder a BizFlow para consultar y gestionar esta solicitud.\n    </p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 25px 0;\">\n\n    <p style=\"font-size: 12px; color: #888;\">\n      Sistema de notificaciones de BizFlow\n    </p>\n\n  </div>\n</div>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c440654b-bf4f-4c6c-b734-f31ac5c9a3c1",
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.requests\nSET notified_at = NOW()\nWHERE id = $1\n  AND notified_at IS NULL\nRETURNING id, notified_at;",
+        "options": {
+          "queryReplacement": "={{ $('Execute a SQL query').item.json.id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        672,
+        0
+      ],
+      "id": "e8ddac02-5e4c-4adf-acf5-c919d13111ba",
+      "name": "Execute a SQL query1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Madrid",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "2a449d14-151e-44e3-98b3-66b0787e0a8c",
+  "nodeGroups": [],
+  "tags": []
+}
