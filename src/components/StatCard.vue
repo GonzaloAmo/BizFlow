@@ -9,11 +9,13 @@ defineProps<{
   description: string
   icon: Component
   positive?: boolean
+  /** Resalta la tarjeta (p. ej. prioridad alta con solicitudes abiertas) */
+  tone?: 'danger'
 }>()
 </script>
 
 <template>
-  <article class="stat-card">
+  <article :class="['stat-card', tone && `tone-${tone}`]">
     <div class="stat-top">
       <span>{{ title }}</span>
       <div class="stat-icon">

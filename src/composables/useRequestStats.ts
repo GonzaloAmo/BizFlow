@@ -14,8 +14,19 @@ function startOfWeek(date: Date): Date {
   return start
 }
 
-/** Todas las estadísticas del dashboard se derivan de la lista de solicitudes. */
-export function useRequestStats(requests: Ref<ClientRequest[]>) {
+/** Análisis ya recuperados, indexados por id de solicitud (solo se necesita la prioridad). */
+export type PriorityLookup = Record<string, { priority: string } | undefined>
+
+/** La IA puede devolver "Alta", "alta" o " Alta ": se compara sin distinguir mayúsculas ni espacios. */
+function isHighPriority(priority: string | undefined): boolean {
+  return priority?.trim().toLowerCase() === 'alta'
+}
+
+/**
+ * Todas las estadísticas del dashboard se derivan de la lista de solicitudes.
+ * `analyses` es opcional: son los análisis de IA ya cargados (no se vuelve a consultar nada).
+ */
+export function useRequestStats(requests: Ref<ClientRequest[]>, analyses?: Ref<PriorityLookup>) {
   const total = computed(() => requests.value.length)
   const pending = computed(() => requests.value.filter((r) => r.status === 'Pendiente').length)
   const contacted = computed(() => requests.value.filter((r) => r.status === 'Contactado').length)
@@ -53,5 +64,28 @@ export function useRequestStats(requests: Ref<ClientRequest[]>) {
     return { counts, total: sum, trend }
   })
 
-  return { total, pending, contacted, closed, conversionRate, createdToday, weekly, share }
+  // --- Prioridad alta ---
+  // Criterio: solicitudes ABIERTAS (Pendiente o Contactado) cuyo análisis guardado tiene prioridad Alta.
+  // Las cerradas no cuentan: ya no requieren atención. Solo se cuentan solicitudes de la lista actual,
+  // así que un análisis huérfano (de una solicitud que ya no existe) nunca suma.
+  const open = computed(() => requests.value.filter((r) => r.status !== 'Cerrado'))
+  const openCount = computed(() => open.value.length)
+  const openAnalyzed = computed(() => open.value.filter((r) => !!analyses?.value[r.id]).length)
+  const highPriorityOpen = computed(
+    () => open.value.filter((r) => isHighPriority(analyses?.value[r.id]?.priority)).length
+  )
+
+  return {
+    total,
+    pending,
+    contacted,
+    closed,
+    conversionRate,
+    createdToday,
+    weekly,
+    share,
+    openCount,
+    openAnalyzed,
+    highPriorityOpen
+  }
 }

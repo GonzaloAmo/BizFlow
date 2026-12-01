@@ -4,7 +4,12 @@
 
 BizFlow utiliza Supabase como servicio backend y PostgreSQL como sistema de gestión de bases de datos.
 
-La base de datos almacena las solicitudes de los clientes y permite asociarlas a los usuarios autenticados.
+La base de datos almacena las solicitudes de los clientes, permite asociarlas a los usuarios autenticados y guarda los análisis de inteligencia artificial generados para cada solicitud.
+
+Está formada por dos tablas del esquema `public`:
+
+- `requests`: solicitudes de los clientes.
+- `request_analyses`: análisis de IA de las solicitudes (como máximo uno por solicitud).
 
 ## 2. Tabla `requests`
 
@@ -55,7 +60,65 @@ Las políticas aplicadas son:
 
 Además, el rol `authenticated` dispone de permisos SQL para realizar SELECT, INSERT, UPDATE y DELETE sobre la tabla.
 
-## 6. Automatización de notificaciones
+## 6. Tabla `request_analyses`
+
+La tabla `public.request_analyses` almacena el análisis de inteligencia artificial de una solicitud: resumen, prioridad, categoría, motivo de la prioridad y respuesta sugerida para el cliente.
+
+El SQL para crearla está en `docs/sql/05-create-request-analyses.sql`.
+
+### 6.1 Columnas
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `request_id` | UUID | Solicitud analizada. Clave primaria |
+| `user_id` | UUID | Usuario propietario del análisis |
+| `summary` | TEXT | Resumen de la solicitud |
+| `priority` | TEXT | Prioridad: `Baja`, `Media` o `Alta` |
+| `category` | TEXT | Categoría de la consulta |
+| `reason` | TEXT | Explicación de la prioridad asignada |
+| `suggested_reply` | TEXT | Respuesta profesional sugerida para el cliente |
+| `analyzed_at` | TIMESTAMPTZ | Fecha y hora del análisis (por defecto, `NOW()`) |
+
+Todos los campos son obligatorios (`NOT NULL`).
+
+### 6.2 Relaciones
+
+- `request_id` referencia a `public.requests(id)` con `ON DELETE CASCADE`: al eliminar una solicitud se elimina también su análisis.
+- `user_id` referencia a `auth.users(id)` con `ON DELETE CASCADE`: al eliminar un usuario se eliminan también sus análisis.
+
+### 6.3 Un análisis por solicitud
+
+`request_id` es la clave primaria de la tabla, por lo que **cada solicitud tiene como máximo un análisis**.
+
+Si una solicitud se vuelve a analizar, la aplicación no crea otra fila: sustituye el análisis existente mediante `upsert` con `onConflict: 'request_id'`.
+
+### 6.4 Restricciones
+
+- `request_id` es la clave primaria.
+- El campo `priority` tiene una restricción CHECK que solo permite los valores `Baja`, `Media` y `Alta`.
+- Ningún campo admite valores nulos.
+
+### 6.5 Seguridad y Row Level Security
+
+La tabla tiene habilitado Row Level Security (RLS) y una única política, `Users manage their own request analyses`:
+
+- Se aplica al rol `authenticated`.
+- Cubre todas las operaciones (`ALL`): SELECT, INSERT, UPDATE y DELETE.
+- Tanto `USING` como `WITH CHECK` exigen que se cumplan las dos condiciones siguientes:
+  1. `auth.uid() = user_id`: el análisis pertenece al usuario autenticado.
+  2. Existe una solicitud cuyo `id` coincide con `request_id` y cuyo `user_id` es `auth.uid()`: el análisis solo puede asociarse a una solicitud del propio usuario.
+
+Gracias a la segunda condición, un usuario no puede guardar ni leer análisis vinculados a solicitudes de otro usuario, aunque conociera su identificador.
+
+Además, el rol `authenticated` dispone de permisos SQL de SELECT, INSERT, UPDATE y DELETE sobre la tabla. El acceso continúa limitado por la política RLS.
+
+### 6.6 Funcionamiento en la aplicación
+
+- **Guardado:** al pulsar «Analizar con IA», la aplicación llama a la Edge Function `analyze-request`, que consulta a Gemini y devuelve el análisis. Después, el servicio `src/services/ai.ts` guarda el resultado en `request_analyses` con `upsert`.
+- **Recuperación:** al cargar el Dashboard, `Dashboard.vue` consulta los análisis del usuario autenticado en `request_analyses` y los relaciona con sus solicitudes por `request_id`. Así, los análisis se mantienen al recargar la página sin volver a llamar a Gemini.
+- **Uso:** la tabla de solicitudes muestra la prioridad, el filtro por prioridad y el panel de análisis, y el Dashboard cuenta las solicitudes abiertas con prioridad Alta a partir de estos datos.
+
+## 7. Automatización de notificaciones
 
 El campo `notified_at` permite controlar qué solicitudes ya han generado una notificación por correo electrónico.
 
@@ -66,13 +129,15 @@ Su funcionamiento es:
 
 n8n consulta las solicitudes con `notified_at IS NULL` y actualiza el campo después de enviar el correo correctamente.
 
-## 7. Índices
+## 8. Índices
 
-Se utiliza el índice `requests_user_id_idx` sobre `user_id` para facilitar las consultas de solicitudes asociadas a un usuario.
+- `requests_user_id_idx`, sobre `requests(user_id)`: facilita las consultas de solicitudes asociadas a un usuario.
+- `request_analyses_user_id_idx`, sobre `request_analyses(user_id)`: facilita recuperar los análisis de un usuario. La clave primaria `request_id` ya dispone de su propio índice.
 
-## 8. Servicios de Supabase utilizados
+## 9. Servicios de Supabase utilizados
 
 - Supabase Auth para autenticación.
 - PostgreSQL para persistencia.
 - RLS para control de acceso.
+- Edge Functions para el análisis de solicitudes con IA (`analyze-request`).
 - Cliente JavaScript de Supabase para la comunicación desde Vue.
