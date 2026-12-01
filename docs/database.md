@@ -114,11 +114,25 @@ Además, el rol `authenticated` dispone de permisos SQL de SELECT, INSERT, UPDAT
 
 ### 6.6 Funcionamiento en la aplicación
 
-- **Guardado:** al pulsar «Analizar con IA», la aplicación llama a la Edge Function `analyze-request`, que consulta a Gemini y devuelve el análisis. Después, el servicio `src/services/ai.ts` guarda el resultado en `request_analyses` con `upsert`.
+- **Guardado:** al pulsar «Analizar con IA», la aplicación llama a la Edge Function `analyze-request` enviando únicamente el `request_id`. La función valida el token del usuario, comprueba que la solicitud es suya, lee sus datos, consulta a Gemini y guarda el resultado en `request_analyses` con `upsert` (con el `user_id` del token). Si la solicitud ya tiene análisis, lo devuelve sin llamar a Gemini. Ver `docs/security-analyze-request.md`.
 - **Recuperación:** al cargar el Dashboard, `Dashboard.vue` consulta los análisis del usuario autenticado en `request_analyses` y los relaciona con sus solicitudes por `request_id`. Así, los análisis se mantienen al recargar la página sin volver a llamar a Gemini.
 - **Uso:** la tabla de solicitudes muestra la prioridad, el filtro por prioridad y el panel de análisis, y el Dashboard cuenta las solicitudes abiertas con prioridad Alta a partir de estos datos.
 
-## 7. Automatización de notificaciones
+## 7. Tabla `ai_usage` y cuota de análisis
+
+Registra cada análisis con IA solicitado por un usuario para limitar el uso (5 por minuto y 30 cada 24 horas). Se crea con `docs/sql/06-ai-usage-quota.sql`.
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `id` | BIGINT (identity) | Clave primaria. |
+| `user_id` | UUID | Usuario que realizó el análisis (`auth.users`, `ON DELETE CASCADE`). |
+| `created_at` | TIMESTAMPTZ | Momento del análisis (por defecto `NOW()`). |
+
+- **Seguridad:** RLS activado, sin ninguna policy y sin GRANT para `anon` ni `authenticated`. Ningún usuario puede leer ni modificar esta tabla desde la API.
+- **Acceso:** solo mediante la función `public.consume_ai_quota()` (`SECURITY DEFINER`), que usa `auth.uid()`, registra el uso y devuelve `FALSE` si se superan los límites. Solo `authenticated` puede ejecutarla.
+- **Índice:** `ai_usage_user_id_created_at_idx` sobre `(user_id, created_at DESC)`.
+
+## 8. Automatización de notificaciones
 
 El campo `notified_at` permite controlar qué solicitudes ya han generado una notificación por correo electrónico.
 
@@ -129,15 +143,15 @@ Su funcionamiento es:
 
 n8n consulta las solicitudes con `notified_at IS NULL` y actualiza el campo después de enviar el correo correctamente.
 
-## 8. Índices
+## 9. Índices
 
 - `requests_user_id_idx`, sobre `requests(user_id)`: facilita las consultas de solicitudes asociadas a un usuario.
 - `request_analyses_user_id_idx`, sobre `request_analyses(user_id)`: facilita recuperar los análisis de un usuario. La clave primaria `request_id` ya dispone de su propio índice.
 
-## 9. Servicios de Supabase utilizados
+## 10. Servicios de Supabase utilizados
 
 - Supabase Auth para autenticación.
 - PostgreSQL para persistencia.
 - RLS para control de acceso.
-- Edge Functions para el análisis de solicitudes con IA (`analyze-request`).
+- Edge Functions para el análisis de solicitudes con IA (`analyze-request`), con autenticación dentro de la función y cuota por usuario (`consume_ai_quota`).
 - Cliente JavaScript de Supabase para la comunicación desde Vue.

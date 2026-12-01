@@ -275,14 +275,9 @@ async function handleAnalyze(request: ClientRequest) {
   delete analysisErrors.value[request.id]
 
   try {
-      const result = await analyzeRequest({
-      id: request.id,
-      name: request.name,
-      service: request.service,
-      message: request.message
-    })
+    // Solo se envía el id: el servidor lee la solicitud, la analiza y guarda el resultado
+    const result = await analyzeRequest(request.id)
 
-    // Guardar únicamente en memoria
     analyses.value[request.id] = result
   } catch (error) {
     console.error('Error al analizar la solicitud:', error)

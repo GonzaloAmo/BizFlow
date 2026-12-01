@@ -498,6 +498,9 @@
   "functions": {
     "analyze-request": {
       "enabled": true,
+      // verify_jwt se mantiene en false A PROPÓSITO: la función valida el token del usuario
+      // por sí misma (auth.getUser) y rechaza con 401 la anon/publishable key, algo que el
+      // verificador del gateway no hace (la anon key es un JWT válido). Ver docs/security-analyze-request.md.
       "verify_jwt": false,
       "import_map": "./functions/analyze-request/deno.json",
       "entrypoint": "./functions/analyze-request/index.ts"
