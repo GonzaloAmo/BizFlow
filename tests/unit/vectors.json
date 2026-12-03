@@ -1,0 +1,14 @@
+{
+  "valid": [
+    "ana@example.com", "Ana.Perez+citas@sub.example.es", "o'brien@example.ie", "x_y-z@xn--bcher-kva.example",
+    "a1@b2.co", "user@dominio.xn--p1ai", "pepe@gmail.com"
+  ],
+  "invalid": [
+    "a,victim@x.com", "a;b@x.com", "\"x\"<v@x.com>", "Ana <ana@x.com>", "<ana@x.com>", "ana @x.com", "ana@x.com ",
+    " ana@x.com", "ana@@x.com", "a@b", "a@b.c", ".ana@x.com", "ana.@x.com", "an..a@x.com", "ana@-x.com", "ana@x-.com",
+    "ana@x..com", "<script>@x.com", "ana@x.com,otro@y.com", "ana@x.com;otro@y.com", "ana@x.com\nbcc:z@y.com",
+    "ana@x.com\r\nBcc: z@y.com", "ana(c)@x.com", "ana@[127.0.0.1]", "ana@x.com%0abcc:z@y.com", "ana\\@x.com",
+    "\"ana\"@x.com", "ana@x.1com", "", "josé@x.com", "ana@exámple.com", "ana@x.com\n",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@x.com"
+  ]
+}

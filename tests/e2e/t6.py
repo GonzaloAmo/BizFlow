@@ -1,0 +1,15 @@
+from lib import *
+uidA = sql("select id from auth.users where email='a@test.dev'"); uidB = sql("select id from auth.users where email='b@test.dev'")
+tA = user_token(uidA, 'a@test.dev'); tB = user_token(uidB, 'b@test.dev')
+req = sql("select id from requests limit 1")
+row = {'request_id': req, 'user_id': uidA, 'summary': 's', 'priority': 'Alta', 'category': 'c', 'reason': 'r', 'suggested_reply': 'x', 'analyzed_at': '2026-12-02T10:00:00Z'}
+c, r = api('POST', '/rest/v1/request_analyses?on_conflict=request_id', tA, row, {'Prefer': 'resolution=merge-duplicates,return=representation'})
+check('admin de la clínica guarda el análisis (como hace analyze-request)', c in (200, 201), f'{c} {r}')
+c, r = api('GET', f'/rest/v1/requests?id=eq.{req}&select=id,message', tA); check('admin lee la solicitud por RLS (sin filtro user_id)', c == 200 and len(r) == 1)
+c, r = api('GET', f'/rest/v1/request_analyses?request_id=eq.{req}&select=priority', tA); check('admin lee su análisis', c == 200 and len(r) == 1)
+c, r = api('GET', f'/rest/v1/requests?id=eq.{req}&select=id', tB); check('usuario de otra clínica no ve la solicitud (404 en la función)', c == 200 and r == [])
+c, r = api('GET', f'/rest/v1/request_analyses?request_id=eq.{req}&select=priority', tB); check('otra clínica no ve el análisis', c == 200 and r == [])
+row2 = dict(row, user_id=uidB, summary='hack')
+c, r = api('POST', '/rest/v1/request_analyses?on_conflict=request_id', tB, row2, {'Prefer': 'resolution=merge-duplicates,return=representation'})
+check('otra clínica no puede escribir análisis en solicitud ajena', c >= 400 or r == [], f'{c} {r}')
+print(sum(1 for r in results if r[1]), '/', len(results))

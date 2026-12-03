@@ -504,6 +504,14 @@
       "verify_jwt": false,
       "import_map": "./functions/analyze-request/deno.json",
       "entrypoint": "./functions/analyze-request/index.ts"
+    },
+    "public-booking": {
+      "enabled": true,
+      // Pública a propósito: la usan visitantes sin cuenta. Se protege con validación estricta,
+      // límites de uso (public_rate_limit) y funciones SQL accesibles solo con service_role.
+      "verify_jwt": false,
+      "import_map": "./functions/public-booking/deno.json",
+      "entrypoint": "./functions/public-booking/index.ts"
     }
   }
 }

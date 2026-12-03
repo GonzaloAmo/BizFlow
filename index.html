@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>bizflow</title>
+    <!-- B-12: la ruta con el token (/cancelar/..., /verificar/...) nunca sale como Referer hacia otros dominios (solo el origen, que Turnstile puede necesitar) -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>BizFlow</title>
   </head>
   <body>
     <div id="app"></div>

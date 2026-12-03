@@ -1,0 +1,7 @@
+# Cabeceras de seguridad para hostings que leen este archivo (Netlify, Cloudflare Pages).
+# En otros hostings, configura las mismas cabeceras en su panel (ver docs/migracion-y-despliegue.md §4).
+/*
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

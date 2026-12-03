@@ -1,6 +1,7 @@
 import { effectScope, ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
+import { useClinic } from './useClinic'
 import {
   REQUEST_STATUSES,
   SERVICES,
@@ -16,6 +17,7 @@ const TABLE = 'requests'
 interface RequestRow {
   id: string
   user_id: string
+  clinic_id?: string
   first_name: string | null
   last_name: string | null
   email: string | null
@@ -129,6 +131,7 @@ function describeError(error: unknown, userId?: string): string {
 
 function createRequestsStore() {
   const { user } = useAuth()
+  const { clinicId } = useClinic()
 
   const requests = ref<ClientRequest[]>([])
   /** Cargando la lista desde Supabase */
@@ -143,24 +146,25 @@ function createRequestsStore() {
   async function load(): Promise<void> {
     const token = ++loadToken
     const userId = user.value?.id
+    const clinic = clinicId.value
 
     // Nunca se conservan datos de un usuario anterior
     requests.value = []
     loaded.value = false
     loadError.value = null
 
-    if (!supabase || !userId) {
+    if (!supabase || !userId || !clinic) {
       loading.value = false
       return
     }
 
     loading.value = true
     try {
-      // RLS ya limita las filas al usuario; el filtro explícito es una segunda barrera
+      // RLS limita las filas a las clínicas del usuario; el filtro por clínica evita mezclar datos
       const { data, error } = await supabase
         .from(TABLE)
         .select('*')
-        .eq('user_id', userId)
+        .eq('clinic_id', clinic)
         .order('created_at', { ascending: false })
 
       if (token !== loadToken) return
@@ -176,17 +180,19 @@ function createRequestsStore() {
   }
 
   // Carga al iniciar sesión y vacía al cerrarla o cambiar de usuario (no al renovarse el token)
-  watch(() => user.value?.id, load, { immediate: true })
+  watch([() => user.value?.id, clinicId], load, { immediate: true })
 
   /** Crea la solicitud en Supabase asignándola al usuario actual. Lanza un Error con mensaje legible si falla. */
   async function addRequest(input: NewRequestInput): Promise<ClientRequest> {
     const userId = user.value?.id
-    if (!supabase || !userId) throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+    const clinic = clinicId.value
+    if (!supabase || !userId || !clinic) throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.')
 
     const { data, error } = await supabase
       .from(TABLE)
       .insert({
         user_id: userId,
+        clinic_id: clinic,
         ...splitName(input.name),
         email: input.email.trim().toLowerCase(),
         phone: input.phone.trim(),
@@ -226,7 +232,7 @@ function createRequestsStore() {
         .from(TABLE)
         .update({ status })
         .eq('id', id)
-        .eq('user_id', userId)
+        .eq('clinic_id', clinicId.value ?? '')
         .select('id')
 
       if (error) throw error

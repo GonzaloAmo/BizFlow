@@ -155,3 +155,7 @@ n8n consulta las solicitudes con `notified_at IS NULL` y actualiza el campo desp
 - RLS para control de acceso.
 - Edge Functions para el análisis de solicitudes con IA (`analyze-request`), con autenticación dentro de la función y cuota por usuario (`consume_ai_quota`).
 - Cliente JavaScript de Supabase para la comunicación desde Vue.
+
+## 11. Calendario y gestión de clínicas (scripts 07–13)
+
+Se añaden las tablas `clinics`, `clinic_members`, `clinic_settings`, `professionals`, `services`, `professional_services`, `professional_working_hours`, `clinic_working_hours`, `time_off`, `clients`, `appointments`, `appointment_history`, `notifications`, `email_outbox`, `appointment_cancel_tokens`, `public_rate_events` y `clinic_data_requests`. `requests` incorpora `clinic_id` y `client_id`, y sus políticas RLS pasan de «por usuario» a «por clínica» (los datos existentes se migran en el script 07). Descripción de cada tabla, restricciones y funciones RPC: `docs/calendario-y-clinicas.md`; orden de ejecución: `docs/migracion-y-despliegue.md`.

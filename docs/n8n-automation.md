@@ -1,5 +1,8 @@
 # Automatización de notificaciones con n8n
 
+> **Obsoleto desde la migración 16 (M-07).** Este workflow lee la tabla `requests` de todas las clínicas con un usuario de base de datos privilegiado y envía todo (incluido el mensaje) a un único correo. Ahora el aviso de nueva solicitud lo encola la base de datos y lo envía el workflow «BizFlow - Correos de citas» al correo de avisos de cada clínica, sin el mensaje. **Desactiva este workflow** y retira su credencial Postgres. Ver `docs/n8n-acceso-y-credenciales.md`. Lo que sigue se conserva como referencia histórica.
+
+
 ## 1. Descripción general
 
 BizFlow utiliza n8n para automatizar el envío de notificaciones por correo electrónico cuando se registra una nueva solicitud.
@@ -129,3 +132,7 @@ El workflow está disponible en el repositorio:
 `n8n/BizFlow-Nueva-Solicitud.json`
 
 Se puede importar desde n8n para consultar o reutilizar la automatización. Será necesario configurar las credenciales propias de PostgreSQL y Gmail.
+
+## Correos de citas
+
+El envío de correos de citas, avisos a clientes y recordatorios usa un workflow distinto, descrito en `docs/n8n-citas.md`. Este workflow («Nueva solicitud») no ha cambiado.

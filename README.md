@@ -133,3 +133,21 @@ La automatización requiere configurar las credenciales de PostgreSQL y Gmail di
 Proyecto en desarrollo.
 
 Las funcionalidades de gestión de solicitudes y notificaciones automáticas están implementadas y probadas localmente.
+
+## Calendario y gestión de clínicas
+
+BizFlow incluye ahora un sistema de gestión de clínicas: citas con calendario (semana/día/mes), profesionales, servicios, horarios y ausencias, clientes con historial, reserva online pública (`/reservas/<dirección-de-la-clínica>`), cancelación segura por enlace, notificaciones, correos y recordatorios (vía n8n), estadísticas y configuración. Las solicitudes y el análisis con IA siguen funcionando y ahora se pueden convertir en citas.
+
+- Estado, qué falta y qué debes configurar: `IMPLEMENTATION_STATUS.md`
+- Funcionamiento, modelo de datos, seguridad y privacidad: `docs/calendario-y-clinicas.md`
+- SQL a ejecutar (orden 07–18), variables, funciones y hosting: `docs/migracion-y-despliegue.md`
+- Correos de citas con n8n: `docs/n8n-citas.md`
+- Seguridad del correo y de la reserva online (habilitar el correo de una clínica, Turnstile, registro, caducidad, IP): `docs/seguridad-correo-y-reservas.md`
+- Anonimización, eliminación y plazos de conservación de datos de clientes: `docs/privacidad-y-retencion.md`
+- Acceso de n8n, credenciales, alcance por clínica y rotación: `docs/n8n-acceso-y-credenciales.md`
+- IA (Gemini): datos enviados, cuotas por clínica y desactivación: `docs/ia-y-privacidad.md`
+- Auditoría técnica y estado de cada hallazgo: `docs/AUDITORIA_TECNICA.md`
+- Revisión final de los hallazgos bajos B-01…B-12: `docs/REVISION_HALLAZGOS_BAJOS.md`
+- Pruebas realizadas y límites: `docs/tests.md` y `tests/README.md`
+
+> Aviso: no se garantiza el cumplimiento completo del RGPD; ver los puntos pendientes en `docs/calendario-y-clinicas.md`.

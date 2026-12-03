@@ -3,6 +3,7 @@
 import { computed, ref, onBeforeUnmount } from 'vue'
 import {
   Sparkles,
+  CalendarPlus,
   Copy,
   Check,
   ChevronDown,
@@ -23,11 +24,16 @@ const props = defineProps<{
   analyzingId?: string | null
   analyses?: Record<string, RequestAnalysis>
   analysisErrors?: Record<string, string>
+  /** Muestra el botón «Crear cita» (solo con clínica activa y rol con permiso) */
+  canSchedule?: boolean
+  /** M-08: la clínica ha desactivado el análisis con IA */
+  aiDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
   'change-status': [id: string, status: RequestStatus]
   analyze: [request: ClientRequest]
+  schedule: [request: ClientRequest]
   retry: []
 }>()
 
@@ -144,6 +150,7 @@ onBeforeUnmount(() => {
             <th>PRIORIDAD</th>
             <th>ESTADO</th>
             <th>ANÁLISIS IA</th>
+            <th v-if="canSchedule">CITA</th>
           </tr>
         </thead>
 
@@ -191,10 +198,13 @@ onBeforeUnmount(() => {
                   v-if="!analyses?.[request.id]"
                   type="button"
                   class="ai-button"
-                  :disabled="analyzingId === request.id || !request.message?.trim()"
-                  :title="!request.message?.trim()
-                    ? 'Esta solicitud no tiene mensaje'
-                    : 'Analizar solicitud con IA'"
+                  :disabled="aiDisabled || analyzingId === request.id || !request.message?.trim()"
+                  :data-test="aiDisabled ? 'ai-disabled' : undefined"
+                  :title="aiDisabled
+                    ? 'El análisis con IA está desactivado en la configuración de la clínica'
+                    : !request.message?.trim()
+                      ? 'Esta solicitud no tiene mensaje'
+                      : 'Analizar solicitud con IA'"
                   @click="emit('analyze', request)"
                 >
                   <Sparkles :size="15" />
@@ -223,13 +233,25 @@ onBeforeUnmount(() => {
                   {{ analysisErrors[request.id] }}
                 </p>
               </td>
+
+              <td v-if="canSchedule">
+                <button
+                  type="button"
+                  class="ai-button"
+                  title="Crear una cita para este cliente"
+                  @click="emit('schedule', request)"
+                >
+                  <CalendarPlus :size="15" />
+                  Crear cita
+                </button>
+              </td>
             </tr>
 
             <tr
               v-if="analyses?.[request.id] && expandedId === request.id"
               class="analysis-row"
             >
-              <td colspan="6">
+              <td colspan="7">
                 <div class="analysis-panel">
                   <div class="analysis-heading">
                     <Sparkles :size="18" />
@@ -297,13 +319,13 @@ onBeforeUnmount(() => {
           </template>
 
           <tr v-if="loading">
-            <td colspan="6" class="empty-state" role="status">
+            <td colspan="7" class="empty-state" role="status">
               Cargando solicitudes…
             </td>
           </tr>
 
           <tr v-else-if="error">
-            <td colspan="6" class="empty-state error-state" role="alert">
+            <td colspan="7" class="empty-state error-state" role="alert">
               {{ error }}
               <button
                 type="button"
@@ -315,12 +337,12 @@ onBeforeUnmount(() => {
             </td>
           </tr>
           <tr v-else-if="requests.length === 0">
-            <td colspan="6" class="empty-state">
+            <td colspan="7" class="empty-state">
               Todavía no hay solicitudes. Pulsa «Nueva solicitud» para crear la primera.
             </td>
           </tr>
           <tr v-else-if="filteredRequests.length === 0">
-            <td colspan="6" class="empty-state">
+            <td colspan="7" class="empty-state">
               No hay solicitudes con esta prioridad.
             </td>
           </tr>

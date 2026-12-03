@@ -11,13 +11,13 @@ import {
   AlertTriangle
 } from 'lucide-vue-next'
 
-import Sidebar from '../components/Sidebar.vue'
 import StatCard from '../components/StatCard.vue'
 import RequestsTable from '../components/RequestsTable.vue'
 import NewRequestModal from '../components/NewRequestModal.vue'
 import ToastNotification from '../components/ToastNotification.vue'
 
-import { useAuth } from '../composables/useAuth'
+import { useClinic } from '../composables/useClinic'
+import { useRoute } from '../composables/useRoute'
 import { useRequests } from '../composables/useRequests'
 import { useRequestStats, formatPercent } from '../composables/useRequestStats'
 
@@ -25,7 +25,14 @@ import type { NewRequestInput, RequestStatus, ClientRequest } from '../types/req
 import { analyzeRequest, type RequestAnalysis } from '../services/ai'
 import { supabase } from '../lib/supabase'
 
-const { user, signOut } = useAuth()
+const props = withDefaults(defineProps<{ mode?: 'overview' | 'requests' }>(), { mode: 'overview' })
+
+const { clinicId, canManageAppointments, settings } = useClinic()
+const { navigate } = useRoute()
+
+function handleSchedule(request: ClientRequest) {
+  navigate('appointments', { request: request.id })
+}
 
 const {
   requests,
@@ -207,15 +214,11 @@ async function loadAnalyses() {
   }
 
   try {
-    // Obtener el usuario autenticado
-    const { data: userData, error: userError } =
-      await supabase.auth.getUser()
-
-    if (userError || !userData.user) {
-      throw new Error('No se ha podido identificar al usuario.')
+    if (!clinicId.value) {
+      throw new Error('No hay clínica activa.')
     }
 
-    // Recuperar sus análisis guardados
+    // Recuperar los análisis (RLS limita el acceso a las solicitudes de la clínica del usuario)
     const { data, error } = await supabase
       .from('request_analyses')
       .select(`
@@ -226,7 +229,6 @@ async function loadAnalyses() {
         reason,
         suggested_reply
       `)
-      .eq('user_id', userData.user.id)
 
     if (error) {
       throw error
@@ -248,9 +250,6 @@ async function loadAnalyses() {
 
     analysesStatus.value = 'ready'
 
-    console.log(
-      `Se han recuperado ${data?.length ?? 0} análisis de Supabase.`
-    )
   } catch (error) {
     analysesStatus.value = 'error'
     console.error('Error al recuperar los análisis:', error)
@@ -354,19 +353,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-layout">
-    <Sidebar
-      :pending-count="pending"
-      :user-email="user?.email"
-      @logout="signOut"
-    />
-
-    <main class="main-content">
+  <div class="view-fragment">
+    <div>
       <header class="topbar">
         <div>
-          <span class="breadcrumb">Principal / Dashboard</span>
-          <h1>Dashboard</h1>
-          <p>Bienvenido de nuevo. Aquí tienes el resumen de tu negocio.</p>
+          <span class="breadcrumb">Principal / {{ props.mode === 'overview' ? 'Dashboard' : 'Solicitudes' }}</span>
+          <h1>{{ props.mode === 'overview' ? 'Dashboard' : 'Solicitudes' }}</h1>
+          <p>
+            {{ props.mode === 'overview'
+              ? 'Bienvenido de nuevo. Aquí tienes el resumen de tu negocio.'
+              : 'Gestiona las solicitudes de tus clientes y conviértelas en citas.' }}
+          </p>
         </div>
 
         <button
@@ -378,7 +375,7 @@ onBeforeUnmount(() => {
         </button>
       </header>
 
-      <section class="stats-grid">
+      <section v-if="props.mode === 'overview'" class="stats-grid">
         <StatCard
           v-for="stat in stats"
           :key="stat.title"
@@ -386,7 +383,7 @@ onBeforeUnmount(() => {
         />
       </section>
 
-      <section class="middle-grid">
+      <section v-if="props.mode === 'overview'" class="middle-grid">
         <article class="chart-card">
           <div class="section-heading">
             <div>
@@ -527,11 +524,14 @@ onBeforeUnmount(() => {
         :analyzing-id="analyzingId"
         :analyses="analyses"
         :analysis-errors="analysisErrors"
+        :can-schedule="canManageAppointments"
+        :ai-disabled="settings?.ai_enabled === false"
+        @schedule="handleSchedule"
         @change-status="handleStatusChange"
         @analyze="handleAnalyze"
         @retry="load"
       />
-    </main>
+    </div>
 
     <NewRequestModal
       v-if="showModal"

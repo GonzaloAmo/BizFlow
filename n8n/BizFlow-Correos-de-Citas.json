@@ -1,0 +1,168 @@
+{
+  "name": "BizFlow - Correos de citas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "838ccec0-cc85-4c25-8236-2b027083124e",
+      "name": "Cada minuto"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Reclama hasta 10 correos pendientes. La URL de los enlaces NO se escribe aquí: la fija la plataforma\n-- en la base de datos (SELECT private.platform_set_public_base_url('https://tu-dominio');). Ver docs/n8n-citas.md.\nSELECT id, kind, to_email, payload\nFROM public.claim_email_outbox(10, NULL);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        0
+      ],
+      "id": "07c265ea-44d4-4b9f-97f0-3d8f837334e1",
+      "name": "Reclamar correos"
+    },
+    {
+      "parameters": {
+        "jsCode": "// BizFlow - Preparar correo (nodo Code de n8n, modo \"Run Once for All Items\").\n// Convierte cada fila reclamada de email_outbox en { id, to_email, subject, html }.\n// TODO lo que viene de la base de datos se escapa antes de insertarlo en el HTML.\nconst esc = (value) =>\n  String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n\n// Una ÚNICA dirección de correo (misma regla que private.is_valid_email en docs/sql/14). Se vuelve a\n// comprobar aquí para que el nodo Gmail nunca reciba comas, punto y coma, espacios ni \"Nombre <correo>\"\n// que pudieran convertirse en varios destinatarios.\nconst EMAIL_RE = /^[A-Za-z0-9_](?:[A-Za-z0-9._+'-]{0,62}[A-Za-z0-9_+'-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{1,59})$/;\nconst isSingleEmail = (value) =>\n  typeof value === 'string' && value.length >= 6 && value.length <= 254 &&\n  value.split('@')[0].length <= 64 && !value.includes('..') && EMAIL_RE.test(value);\n\n// M-07: solo se admiten los enlaces que genera la base de datos: https (o http://localhost en pruebas),\n// sin usuario, parámetros ni fragmentos, y con la forma exacta /cancelar/<token> o /verificar/<token>.\nconst LINK_RE = (kind) => new RegExp(\n  '^(?:https:\\\\/\\\\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?|http:\\\\/\\\\/(?:localhost|127\\\\.0\\\\.0\\\\.1)(?::[0-9]{1,5})?)' +\n  '(?:\\\\/[A-Za-z0-9._~-]+)*\\\\/' + kind + '\\\\/[A-Za-z0-9_-]{43}$');\nconst safeUrl = (value, kind) => {\n  const url = String(value ?? '');\n  return LINK_RE(kind).test(url) ? url : '';\n};\n\nconst TEMPLATES = {\n  clinic_requested: { subject: (p) => `Nueva solicitud de cita – ${p.client_name}`, title: 'Nueva solicitud de cita', intro: 'Un cliente ha solicitado una cita. Está pendiente de confirmación.' },\n  clinic_confirmed: { subject: (p) => `Cita confirmada – ${p.client_name}`, title: 'Cita confirmada', intro: 'Se ha confirmado la siguiente cita.' },\n  clinic_modified: { subject: (p) => `Cita modificada – ${p.client_name}`, title: 'Cita modificada', intro: 'Se ha modificado la siguiente cita.' },\n  clinic_cancelled: { subject: (p) => `Cita cancelada – ${p.client_name}`, title: 'Cita cancelada', intro: 'Se ha cancelado la siguiente cita.' },\n  client_received: { subject: (p) => `Hemos recibido tu solicitud de cita – ${p.clinic_name}`, title: 'Solicitud recibida', intro: 'Hemos recibido tu solicitud. Está pendiente de confirmación: la clínica la revisará y te avisará.' },\n  client_confirmed: { subject: (p) => `Tu cita está confirmada – ${p.clinic_name}`, title: 'Cita confirmada', intro: 'Tu cita ha sido confirmada.' },\n  client_modified: { subject: (p) => `Tu cita ha cambiado – ${p.clinic_name}`, title: 'Cita modificada', intro: 'Se han actualizado los datos de tu cita.' },\n  client_cancelled: { subject: (p) => `Tu cita ha sido cancelada – ${p.clinic_name}`, title: 'Cita cancelada', intro: 'Tu cita ha sido cancelada.' },\n  client_reminder: { subject: (p) => `Recordatorio de tu cita – ${p.clinic_name}`, title: 'Recordatorio de cita', intro: 'Te recordamos que tienes una cita próximamente.' },\n  clinic_new_request: { subject: (p) => `Nueva solicitud – ${p.client_name}`, title: 'Nueva solicitud', intro: 'Se ha registrado una nueva solicitud. Por privacidad, el mensaje y los datos de contacto no se incluyen en este correo: consúltalos en BizFlow.' },\n  client_verify: { subject: (p) => `Confirma tu reserva – ${p.clinic_name}`, title: 'Confirma tu reserva', intro: 'Hemos recibido una reserva online con esta dirección de correo. Para que sea válida, confírmala con el botón de abajo. Si no la has hecho tú, ignora este mensaje: caducará sola y no recibirás más correos.' },\n};\n\nconst row = (label, value) =>\n  value\n    ? `<tr><td style=\"padding:6px 0;color:#718096;width:130px;\">${esc(label)}</td><td style=\"padding:6px 0;font-weight:600;\">${esc(value)}</td></tr>`\n    : '';\n\nreturn $input.all().map((item) => {\n  const { id, kind, to_email } = item.json;\n  const p = item.json.payload || {};\n  const t = TEMPLATES[kind];\n  if (!isSingleEmail(to_email)) {\n    // Destinatario vacío: el nodo Gmail falla, se registra el error y la fila no se envía\n    return { json: { id, to_email: '', subject: '', html: '', error_text: 'Destinatario no válido' } };\n  }\n  if (!t) {\n    // Tipo desconocido: se deja el destinatario vacío para que el envío falle y quede registrado (se reintenta y, tras 5 fallos, pasa a «failed»)\n    return { json: { id, to_email: '', subject: '', html: '', error_text: `Tipo de correo desconocido: ${kind}` } };\n  }\n\n  const cancelUrl = safeUrl(p.cancel_url, 'cancelar');\n  const verifyUrl = safeUrl(p.verify_url, 'verificar');\n  if (kind === 'client_verify' && !verifyUrl) {\n    return { json: { id, to_email: '', subject: '', html: '', error_text: 'Falta el enlace de verificación' } };\n  }\n  const verifyBlock = kind === 'client_verify'\n    ? `<p style=\"margin:24px 0 8px;\">Tienes ${esc(p.verify_minutes ?? 30)} minutos${p.verify_deadline_text ? ' (hasta las ' + esc(p.verify_deadline_text) + ')' : ''} para confirmarla:</p>\n         <p><a href=\"${esc(verifyUrl)}\" style=\"display:inline-block;background:#20a58a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;\">Confirmar mi reserva</a></p>`\n    : '';\n  const isClient = String(kind).startsWith('client_');\n  const cancelBlock =\n    isClient && cancelUrl\n      ? `<p style=\"margin:24px 0 8px;\">¿No puedes asistir? Puedes cancelar tu cita hasta ${esc(p.cancel_deadline_hours ?? 24)} horas antes:</p>\n         <p><a href=\"${esc(cancelUrl)}\" style=\"display:inline-block;background:#527df0;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;\">Cancelar mi cita</a></p>`\n      : '';\n  const contact = isClient\n    ? `<p style=\"margin-top:24px;color:#718096;font-size:13px;\">${esc(p.clinic_name)}${p.clinic_address ? ' · ' + esc(p.clinic_address) : ''}${p.clinic_phone ? ' · Tel. ' + esc(p.clinic_phone) : ''}</p>`\n    : '';\n\n  const html = `\n<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#333;background:#ffffff;padding:24px;\">\n  <div style=\"background:#171923;padding:22px;border-radius:10px 10px 0 0;\">\n    <h1 style=\"color:#ffffff;margin:0;font-size:22px;\">${esc(p.clinic_name || 'BizFlow')}</h1>\n    <p style=\"color:#a0aec0;margin:8px 0 0;\">${esc(t.title)}</p>\n  </div>\n  <div style=\"border:1px solid #e2e8f0;border-top:0;padding:24px;border-radius:0 0 10px 10px;\">\n    <p style=\"margin-top:0;\">${esc(t.intro)}</p>\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      ${isClient ? '' : row('Cliente', p.client_name)}\n      ${isClient ? '' : row('Teléfono', p.client_phone)}\n      ${row('Servicio', p.service_name)}\n      ${row('Profesional', p.professional_name)}\n      ${row('Fecha', p.date_text)}\n      ${row('Hora', p.time_text)}\n      ${row('Duración', p.duration_minutes ? p.duration_minutes + ' min' : '')}\n      ${kind.endsWith('_cancelled') ? row('Cancelada por', p.cancelled_by === 'client' ? 'el cliente' : 'la clínica') : ''}\n      ${kind.endsWith('_cancelled') ? row('Motivo', p.cancel_reason) : ''}\n    </table>\n    ${verifyBlock}\n    ${cancelBlock}\n    ${contact}\n  </div>\n</div>`;\n\n  return { json: { id, to_email, subject: t.subject(p), html } };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "27268a92-2a2d-4caf-9612-972901a89874",
+      "name": "Preparar correo"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to_email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "514b245e-0c2b-4da8-b330-ed16cd961c47",
+      "name": "Enviar correo",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.mark_email_outbox($1::bigint, true, NULL);",
+        "options": {
+          "queryReplacement": "={{ $('Preparar correo').item.json.id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        -100
+      ],
+      "id": "b4eb01bc-8754-494d-abf9-b4e2465d2d46",
+      "name": "Marcar enviado"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.mark_email_outbox($1::bigint, false, $2::text);",
+        "options": {
+          "queryReplacement": "={{ [ $('Preparar correo').item.json.id, String($json.error?.message || $json.error || 'Error de envío').slice(0, 300) ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        100
+      ],
+      "id": "b17b7749-a494-4d90-ab76-e33e2cfe77e3",
+      "name": "Marcar error (se reintenta)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Reclamar correos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reclamar correos": {
+      "main": [
+        [
+          {
+            "node": "Preparar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar correo": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar correo": {
+      "main": [
+        [
+          {
+            "node": "Marcar enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar error (se reintenta)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "a0c44e17-1976-4db3-b066-02d877dff2b6",
+  "tags": []
+}

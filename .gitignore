@@ -42,3 +42,4 @@ dist-ssr/
 Thumbs.db
 # Copias de seguridad del proyecto
 *.zip
+/bizflow-revision-hallazgos-bajos/

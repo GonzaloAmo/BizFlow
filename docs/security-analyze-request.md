@@ -43,7 +43,7 @@ La función usa `SUPABASE_URL` y `SUPABASE_ANON_KEY`, que Supabase inyecta en la
 | Timeout | 25 s con `AbortController` hacia Gemini (504). |
 | Salida de Gemini | `generation_config.max_output_tokens = 2048`. La respuesta se valida: tipos, prioridad `Baja`/`Media`/`Alta` y longitudes máximas. Si no es válida, se devuelve 502 y no se guarda. |
 | Análisis ya guardado | Se devuelve sin llamar a Gemini y sin consumir cuota. |
-| Cuota por usuario | 5 análisis por minuto y 30 cada 24 h (`consume_ai_quota`). Si se supera, 429 con `Retry-After`. Si la cuota falla o no existe, la función deniega la petición (*fail closed*). |
+| Cuota | **Desde la migración 16 (M-08): por clínica** (100/día y 10/min por defecto, solo la plataforma los cambia) **y por usuario** (5/min, 30/día), con interruptor de IA por clínica (`consume_ai_quota_for_request`). 429/403/409 según el caso. Si la cuota falla o no existe, la función deniega la petición (*fail closed*). Ver `docs/ia-y-privacidad.md`. |
 | Prompt | Los datos del cliente van entre `<datos_cliente>` y se indica a la IA que no son instrucciones. Reduce la prompt injection, pero no la elimina. |
 
 ### Cuota: propuesta y razón
@@ -89,3 +89,8 @@ No se ha ejecutado nada en tu proyecto. Debes hacerlo tú, en este orden:
 - **CORS:** sigue en `*` (apartado I2 de la auditoría).
 - **Validación de salida de la IA y prompt injection:** el prompt reduce el riesgo, pero la revisión humana de la respuesta sugerida sigue siendo necesaria.
 - **RGPD y proveedor de IA:** se dejan para la fase siguiente (C3).
+
+
+## Nota: autorización por clínica
+
+Desde la versión con clínicas, `analyze-request` ya no filtra por `user_id`: lee la solicitud con el token del usuario, y es la política RLS de `requests` (pertenencia a la clínica) la que decide si puede verla. El análisis se sigue guardando con el `user_id` del usuario que lo solicita. La función debe volver a desplegarse tras ejecutar los SQL 07–13. La IA sigue sin recibir datos de citas ni de clientes.

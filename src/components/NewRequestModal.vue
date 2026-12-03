@@ -24,7 +24,7 @@ type FieldName = 'name' | 'email' | 'phone'
 type FormErrors = Partial<Record<FieldName, string>>
 
 const MESSAGE_MAX = 500
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+import { isValidEmail } from '../lib/email'
 
 const form = reactive<NewRequestInput>({
   name: '',
@@ -51,7 +51,7 @@ function validateField(field: FieldName): string | undefined {
 
   if (field === 'email') {
     if (!value) return 'Introduce un correo electrónico.'
-    if (!EMAIL_PATTERN.test(value)) return 'El correo no es válido (ejemplo: nombre@dominio.com).'
+    if (!isValidEmail(value)) return 'El correo no es válido (ejemplo: nombre@dominio.com).'
   }
 
   if (field === 'phone' && value) {

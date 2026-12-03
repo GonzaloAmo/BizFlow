@@ -98,3 +98,7 @@ Actualmente, la aplicación se ejecuta en entorno local y Supabase proporciona l
 La automatización n8n también se ejecuta localmente, por lo que necesita que el equipo donde está instalado permanezca encendido y que el servicio n8n esté activo.
 
 Para un entorno de producción será necesario desplegar la aplicación frontend y utilizar una instancia de n8n que permanezca disponible.
+
+## 8. Evolución: calendario y gestión de clínicas
+
+La aplicación es ahora multi-clínica: cada usuario administrador pertenece a una clínica (`clinic_members`) y todos los datos de negocio llevan `clinic_id`, aislado mediante RLS. Se añaden vistas (Citas, Clientes, Profesionales, Servicios, Estadísticas, Configuración), composables singleton (`useClinic`, `useCatalog`, `useAppointments`, `useClients`, `useNotifications`), una Edge Function pública (`public-booking`) que es la única vía para usuarios sin sesión, y un segundo workflow de n8n para correos de citas. Las reglas críticas (disponibilidad, solapamientos, plazos) están en funciones SQL transaccionales y en una restricción de exclusión, no en el frontend. Detalle en `docs/calendario-y-clinicas.md`.
